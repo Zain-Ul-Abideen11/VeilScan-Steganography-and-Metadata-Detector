@@ -1,0 +1,2 @@
+import { CheckCircle2, AlertCircle, X } from "lucide-react";
+export function Toast({ message, type, close }: { message: string; type: "success" | "error"; close: () => void }) { return <div className={`toast toast-${type}`}>{type === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}<span>{message}</span><button onClick={close} aria-label="Dismiss"><X size={16} /></button></div>; }

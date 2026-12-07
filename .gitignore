@@ -1,0 +1,16 @@
+.env
+*.db
+*.sqlite3
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.venv/
+venv/
+backend/.venv/
+uploads/
+work/
+!work/.gitkeep
+.DS_Store
+node_modules/
+dist/
