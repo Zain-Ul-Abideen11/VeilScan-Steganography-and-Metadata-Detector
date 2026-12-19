@@ -1,6 +1,6 @@
 # VeilScan
 
-VeilScan is a privacy-focused file scanner with a FastAPI backend and React frontend. It validates supported uploads, extracts metadata, applies deterministic privacy-risk rules, demonstrates a documented PNG LSB method, performs cautious pixel analysis, creates sanitized copies, and can use Groq to explain completed deterministic results.
+VeilScan is an AI based privacy-focused file scanner with a FastAPI backend and React frontend. It validates supported uploads, extracts metadata, applies deterministic privacy-risk rules, demonstrates a documented PNG LSB method, performs cautious pixel analysis, creates sanitized copies, and can use Groq to explain completed deterministic results.
 
 ## Current capabilities
 
