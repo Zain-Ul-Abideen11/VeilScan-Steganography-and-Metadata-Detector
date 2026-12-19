@@ -35,8 +35,22 @@ class SteganographyAnalysisResponse(BaseModel):
     confidence_score: int = Field(ge=0, le=100)
     confidence_basis: str
     suspicious_indicators: list[str]
-    analysis_details: dict[str, float | int | list[float]]
+    analysis_details: dict[str, float | int | str | list[float] | list[str]]
     extracted_message: str | None = None
+    limitations: list[str]
+
+
+class ExternalLSBAnalysisResponse(BaseModel):
+    """Conservative result from external sequential LSB candidate analysis."""
+
+    detection_status: Literal["EXTERNAL_LSB_TEXT_CONFIRMED", "SUSPICIOUS_PATTERNS", "INCONCLUSIVE"]
+    confidence_score: int = Field(ge=0, le=100)
+    confidence_basis: str
+    suspicious_indicators: list[str]
+    analysis_details: dict[str, float | int | str | list[float] | list[str]]
+    extracted_message: str | None = None
+    extraction_method: str | None = None
+    passphrase_note: str
     limitations: list[str]
 
 

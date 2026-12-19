@@ -14,3 +14,5 @@ work/
 .DS_Store
 node_modules/
 dist/
+backend/.venv-new/
+Commands to Run

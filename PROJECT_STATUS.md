@@ -74,3 +74,20 @@ Known limitations:
 - The frontend requires its backend to be reachable at `VITE_API_BASE_URL`; default local configuration is provided.
 - Browser-only testing could not be visually automated in the current execution environment, but the production build, backend API integration points, and all backend tests passed.
 - The Vite production bundle currently emits a chunk-size advisory due to charting and animation dependencies; functionality is unaffected.
+
+## External LSB Analysis Upgrade
+
+Status: complete and verified.
+
+Implemented:
+
+- Separate `/api/steganography/external-lsb` endpoint and External LSB Analysis UI mode.
+- Bounded common sequential LSB extraction across RGB/BGR/single-channel patterns, row/column traversal, selected bit planes, byte ordering, length headers, and common delimiters.
+- Strict framed UTF-8/readability confirmation rules to prevent arbitrary printable bitstream fragments being presented as extracted messages.
+- Optional passphrase field with explicit non-decryption status unless a recognised authenticated encryption envelope is supported.
+- Synthetic third-party-compatible RGB delimiter and alternate channel/traversal length-header fixtures, plus VeilScan preservation/control tests.
+
+Known limitations:
+
+- This does not universally detect or attribute external steganography tools, including all Devglan variants.
+- Keyed, encrypted, shuffled, compressed, transform-domain, non-text, lossy, or damaged payloads can remain inconclusive.

@@ -10,13 +10,24 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-from app.schemas.analysis import SteganographyAnalysisResponse
+from app.schemas.analysis import ExternalLSBAnalysisResponse, SteganographyAnalysisResponse
 from app.utils.errors import ScanError
 
 
 _MAGIC = b"VSCN-LSB1"
 _DIGEST_BYTES = 16
 _HEADER_BYTES = len(_MAGIC) + 4
+_MAX_EXTERNAL_OUTPUT_BYTES = 32 * 1024
+_EXTERNAL_CHANNEL_ORDERS: tuple[tuple[str, tuple[int, ...]], ...] = (
+    ("RGB", (0, 1, 2)), ("BGR", (2, 1, 0)), ("R", (0,)), ("G", (1,)), ("B", (2,)),
+)
+_EXTERNAL_PLANES: tuple[tuple[str, tuple[int, ...]], ...] = (
+    ("LSB0", (0,)), ("LSB1", (1,)), ("LSB1+LSB0", (1, 0)),
+)
+_DELIMITERS: tuple[tuple[str, bytes], ...] = (
+    ("NUL terminator", b"\x00"), ("five-hash terminator", b"#####"),
+    ("triple-hash terminator", b"###"), ("END terminator", b"<END>"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +109,85 @@ def analyse_image(path: Path) -> SteganographyAnalysisResponse:
     )
 
 
+def analyse_external_lsb(path: Path, passphrase: str | None = None) -> ExternalLSBAnalysisResponse:
+    """Test common sequential RGB LSB conventions without treating chance text as evidence.
+
+    A candidate is confirmed only with a recognised framing mechanism (length header or
+    delimiter), valid UTF-8, and strict human-readable text checks. This intentionally
+    excludes unframed printable fragments, which are common in random bitstreams.
+    """
+    try:
+        with Image.open(path) as source:
+            image = source.convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ScanError("Malformed or unreadable image.", 422, "malformed_image") from exc
+
+    stats, indicators, statistical_score = _statistical_analysis(image.convert("RGBA"))
+    candidates: list[tuple[str, str]] = []
+    patterns_tested = 0
+    for traversal in ("row-major", "column-major"):
+        for channel_name, channels in _EXTERNAL_CHANNEL_ORDERS:
+            for plane_name, planes in _EXTERNAL_PLANES:
+                bits = _external_bitstream(image, channels, planes, traversal)
+                for byte_order in ("MSB-first", "LSB-first"):
+                    patterns_tested += 1
+                    payload = _pack_bits(bits, byte_order)
+                    for method, message in _framed_text_candidates(payload):
+                        label = f"{traversal}, {channel_name}, {plane_name}, {byte_order}; {method}"
+                        if (label, message) not in candidates:
+                            candidates.append((label, message))
+
+    stats.update({
+        "external_patterns_tested": patterns_tested,
+        "external_candidate_count": len(candidates),
+        "external_channel_orders": [name for name, _ in _EXTERNAL_CHANNEL_ORDERS],
+        "external_bit_planes": [name for name, _ in _EXTERNAL_PLANES],
+    })
+    limits = [
+        "External analysis tests selected sequential pixel orders, RGB channel orders, bit planes, byte orders, and common text framing only.",
+        "A confirmed result requires recognised framing plus valid, sufficiently human-readable UTF-8 text. Random printable fragments are intentionally withheld.",
+        "This does not provide universal steganography detection or extraction; keyed, encrypted, shuffled, transform-domain, compressed, and non-text payloads can remain inconclusive.",
+        "Lossy JPEG and WebP processing can alter pixel LSBs, so their external-LSB results are weaker evidence than lossless images.",
+    ]
+    passphrase_note = (
+        "A passphrase was supplied, but no supported authenticated external encryption envelope was identified; no decryption was attempted."
+        if passphrase else
+        "No passphrase was supplied. This version has no identified, authenticated external encryption envelope to decrypt."
+    )
+    if candidates:
+        method, message = candidates[0]
+        return ExternalLSBAnalysisResponse(
+            detection_status="EXTERNAL_LSB_TEXT_CONFIRMED",
+            confidence_score=90,
+            confidence_basis="90 means a common sequential LSB traversal produced a framed, valid UTF-8, human-readable text payload. It is extraction evidence, not a probability or universal tool attribution.",
+            suspicious_indicators=indicators + ["A framed external sequential LSB text payload passed UTF-8 and readability checks."],
+            analysis_details=stats,
+            extracted_message=message,
+            extraction_method=method,
+            passphrase_note=passphrase_note,
+            limitations=limits,
+        )
+    if statistical_score:
+        return ExternalLSBAnalysisResponse(
+            detection_status="SUSPICIOUS_PATTERNS",
+            confidence_score=statistical_score,
+            confidence_basis="Deterministic statistical evidence index only; no framed external LSB text payload passed confirmation checks.",
+            suspicious_indicators=indicators,
+            analysis_details=stats,
+            passphrase_note=passphrase_note,
+            limitations=limits,
+        )
+    return ExternalLSBAnalysisResponse(
+        detection_status="INCONCLUSIVE",
+        confidence_score=0,
+        confidence_basis="No framed external LSB text payload passed confirmation checks and selected statistical indicators were not triggered. This does not prove there is no hidden content.",
+        suspicious_indicators=[],
+        analysis_details=stats,
+        passphrase_note=passphrase_note,
+        limitations=limits,
+    )
+
+
 def _bytes_to_bits(payload: bytes):
     for value in payload:
         for shift in range(7, -1, -1):
@@ -133,6 +223,70 @@ def _read_bytes(image: Image.Image, count: int) -> bytes:
         pixel_index = (bit_index // 3) * 4 + (bit_index % 3)
         bits.append(pixels[pixel_index] & 1)
     return bytes(sum(bits[index + offset] << (7 - offset) for offset in range(8)) for index in range(0, len(bits), 8))
+
+
+def _external_bitstream(image: Image.Image, channels: tuple[int, ...], planes: tuple[int, ...], traversal: str) -> list[int]:
+    """Return a bounded bitstream for one common external sequential convention."""
+    pixels = image.tobytes()
+    bits: list[int] = []
+    coordinates = (
+        ((x, y) for y in range(image.height) for x in range(image.width))
+        if traversal == "row-major" else
+        ((x, y) for x in range(image.width) for y in range(image.height))
+    )
+    for x, y in coordinates:
+        offset = (y * image.width + x) * 3
+        for channel in channels:
+            value = pixels[offset + channel]
+            for plane in planes:
+                bits.append((value >> plane) & 1)
+                if len(bits) >= _MAX_EXTERNAL_OUTPUT_BYTES * 8:
+                    return bits
+    return bits
+
+
+def _pack_bits(bits: list[int], byte_order: str) -> bytes:
+    usable = len(bits) - (len(bits) % 8)
+    if byte_order == "MSB-first":
+        return bytes(sum(bits[index + offset] << (7 - offset) for offset in range(8)) for index in range(0, usable, 8))
+    return bytes(sum(bits[index + offset] << offset for offset in range(8)) for index in range(0, usable, 8))
+
+
+def _framed_text_candidates(payload: bytes) -> list[tuple[str, str]]:
+    candidates: list[tuple[str, str]] = []
+    for label, length in (("32-bit big-endian length header", int.from_bytes(payload[:4], "big")), ("32-bit little-endian length header", int.from_bytes(payload[:4], "little"))):
+        if 8 <= length <= min(4096, len(payload) - 4):
+            text = _validated_text(payload[4:4 + length])
+            if text is not None:
+                candidates.append((label, text))
+    for label, delimiter in _DELIMITERS:
+        position = payload.find(delimiter)
+        if 8 <= position <= 4096:
+            text = _validated_text(payload[:position])
+            if text is not None:
+                candidates.append((label, text))
+    unique: list[tuple[str, str]] = []
+    for candidate in candidates:
+        if candidate not in unique:
+            unique.append(candidate)
+    return unique
+
+
+def _validated_text(payload: bytes) -> str | None:
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    if not 8 <= len(text) <= 4096:
+        return None
+    readable = sum(character.isprintable() or character in "\n\r\t" for character in text)
+    if readable / len(text) < 0.96:
+        return None
+    # A delimiter and random bytes can occasionally form short printable fragments.
+    # Require meaningful textual content before exposing it to the user.
+    if sum(character.isalnum() for character in text) < 4 or not any(character.isalpha() for character in text):
+        return None
+    return text
 
 
 def _statistical_analysis(image: Image.Image) -> tuple[dict[str, float | int | list[float]], list[str], int]:

@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 
 from app.config import settings
-from app.schemas.analysis import SteganographyAnalysisResponse
-from app.services.steganography import analyse_image, embed_message
+from app.schemas.analysis import ExternalLSBAnalysisResponse, SteganographyAnalysisResponse
+from app.services.steganography import analyse_external_lsb, analyse_image, embed_message
 from app.services.upload_service import cleanup_upload, persist_validated_upload
 
 router = APIRouter(prefix="/steganography", tags=["steganography"])
@@ -55,5 +55,21 @@ async def detect_steganography(file: UploadFile = File(..., description="Support
     upload = await persist_validated_upload(file, settings, {"jpg", "png", "tiff", "webp"})
     try:
         return analyse_image(upload.path)
+    finally:
+        cleanup_upload(upload)
+
+
+@router.post(
+    "/external-lsb",
+    response_model=ExternalLSBAnalysisResponse,
+    summary="Conservatively test common external sequential LSB text conventions",
+)
+async def analyze_external_lsb(
+    file: UploadFile = File(..., description="Supported image file"),
+    passphrase: str | None = Form(default=None, description="Optional passphrase; used only by recognised supported encryption envelopes"),
+) -> ExternalLSBAnalysisResponse:
+    upload = await persist_validated_upload(file, settings, {"jpg", "png", "tiff", "webp"})
+    try:
+        return analyse_external_lsb(upload.path, passphrase)
     finally:
         cleanup_upload(upload)

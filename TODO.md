@@ -30,3 +30,8 @@
 - [x] Integrate scanner, results, cleaning, steganography, dashboard, and history with actual backend endpoints.
 - [x] Add frontend environment configuration that exposes no backend secret.
 - [x] Build frontend production bundle and verify all prior backend tests remain passing.
+
+## Completed — External LSB Analysis Upgrade
+
+- [x] Add bounded, conservative external sequential LSB analysis and separate API/UI mode.
+- [x] Test RGB delimiter and alternate channel/traversal/length-header external fixtures, passphrase non-claim behavior, and clean-image controls.

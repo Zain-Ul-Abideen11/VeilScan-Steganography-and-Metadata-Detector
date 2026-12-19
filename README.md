@@ -11,6 +11,7 @@ VeilScan is a privacy-focused file scanner with a FastAPI backend and React fron
 - `POST /api/scan/full` coordinated metadata, deterministic risk, image steganography (when applicable), optional Groq explanation, and history recording.
 - `POST /api/steganography/hide` creates a new PNG containing a UTF-8 text payload using VeilScan's documented RGB-LSB format.
 - `POST /api/steganography/detect` checks for a checksum-verified VeilScan payload and reports cautious pixel-statistical indicators.
+- `POST /api/steganography/external-lsb` conservatively tests selected sequential external LSB conventions: RGB/BGR/channel paths, row/column traversal, bit planes, byte order, and recognised text length/delimiter framing.
 - `POST /api/clean` returns a newly generated sanitized image, PDF, or DOCX download. Its `X-VeilScan-Sanitization-Report` response header contains a compact operation report.
 - `GET /api/history` lists paginated non-sensitive scan summaries; `GET /api/history/{scan_id}`, `DELETE /api/history/{scan_id}`, and `DELETE /api/history` retrieve or delete history.
 - Content-signature, extension, MIME-declaration, DOCX-container, file-size, and decoder validation.
@@ -85,6 +86,7 @@ The test suite creates only synthetic files and covers signature checks, size li
 | POST | `/api/scan/full` | Complete backend scan with optional AI explanation and history record. |
 | POST | `/api/steganography/hide` | Create a PNG containing a VeilScan LSB text payload. |
 | POST | `/api/steganography/detect` | Detect VeilScan payloads and report cautious image statistics. |
+| POST | `/api/steganography/external-lsb` | Conservatively analyze common external sequential LSB text patterns. |
 | POST | `/api/clean` | Download a separately generated sanitized file. |
 | GET | `/api/history` | Paginated scan-history summaries. |
 | GET | `/api/history/{scan_id}` | One scan-history summary. |
@@ -106,6 +108,8 @@ The AI receives only a sanitized structured summary: metadata field names/catego
 Hide accepts only PNG because a lossless format is necessary to preserve the demo payload. It stores `VSCN-LSB1`, a length, UTF-8 message bytes, and a truncated SHA-256 checksum in RGB least-significant bits. The image is changed by no more than one RGB intensity level per modified channel, but the method is not claimed to be undetectable or resilient to compression.
 
 Detection reports `SUPPORTED_PAYLOAD_DETECTED` only after a VeilScan marker, length, UTF-8 message, and checksum validate. Its score of 100 is direct verification, not probability. Without a verified payload, the 0–35 score is a documented deterministic evidence index: 20 points for very balanced aggregate RGB LSBs and 15 for a low pairwise LSB chi-square ratio. `SUSPICIOUS_PATTERNS` and `INCONCLUSIVE` are not proof of presence or absence of hidden data. See `docs/phase2-analysis.md` for the precise method and limits.
+
+External LSB Analysis is a separate, conservative mode for common third-party sequential LSB payloads, including compatible Devglan-style RGB payloads. It tests selected channel orders, row/column traversal, bit planes, byte ordering, 32-bit text-length headers, and common terminators such as `#####`, `###`, NUL, and `<END>`. It exposes text only when a recognised frame produces valid UTF-8 meeting strict readability checks. It does not identify Devglan—or any other tool—universally, and cannot decrypt passphrase-protected data unless a supported authenticated envelope is recognised. A supplied passphrase is not logged or sent to AI.
 
 ## Deterministic privacy risk
 

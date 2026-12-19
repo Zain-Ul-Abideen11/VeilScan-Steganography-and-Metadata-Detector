@@ -22,6 +22,12 @@ For every supported image, the engine also calculates RGB LSB-one rates, aggrega
 
 The resulting 0–35 value is not a probability and never establishes hidden content. Otherwise, the result is `INCONCLUSIVE`; that does not prove that no hidden data exists. Compression, palettes, editing, and ordinary source content can cause unusual pixel statistics. The engine does not cover all steganography approaches, encrypted payloads, transformed-domain methods, or data damaged by recompression.
 
+## External LSB analysis
+
+External LSB Analysis is separate from the VeilScan known-format verifier. It tests a bounded set of common sequential conventions: RGB, BGR, and individual R/G/B channels; row-major and column-major pixel traversal; bit plane 0, bit plane 1, and a two-plane 1→0 path; MSB-first and LSB-first byte assembly; 32-bit big/little-endian length headers; and NUL, `#####`, `###`, and `<END>` terminators.
+
+The result is `EXTERNAL_LSB_TEXT_CONFIRMED` only if one tested path yields a recognised frame, valid UTF-8, and sufficiently human-readable text with meaningful alphanumeric content. This avoids treating random printable fragments as messages. Compatible sequential Devglan-style images may be extracted through this generic pathway, but VeilScan does not claim that Devglan has one permanent public format or that all Devglan images are decodable. Passphrases are retained only for a future recognised authenticated encryption envelope; no arbitrary encrypted bytes are decrypted or labelled extracted.
+
 ## Deterministic privacy-risk score
 
 The assessment service scores only metadata findings extracted by the existing deterministic metadata service. Scores are additive and capped at 100: GPS latitude or longitude is 40 each; author, last editor, or comments is 20 each; a capture time is 15; keywords are 10; and listed device, software, title, and subject fields are 5. Verdicts are `SAFE` at 0, `LOW` at 1–19, `MEDIUM` at 20–49, and `HIGH` at 50–100. No AI or guessed risk contribution is involved.
